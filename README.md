@@ -123,7 +123,8 @@ Nummer ab, feuert das Event `delivery_tracker_tracking_rejected` (`source`, `tra
 
 Nummern ohne Mail legt die Action `delivery_tracker.add_shipment` an; sie landen immer bei
 17TRACK, auch ohne gültige Prüfziffer. Den Zusteller dabei immer angeben: Viele Nummernformate
-passen auf mehrere Zusteller. Fürs Dashboard reicht ein Skript mit Feldern — ein Tippen auf
+passen auf mehrere Zusteller. Lehnt die Action eine echte Nummer ab, weil Format oder Prüfziffer
+nicht zum Zusteller passen, übernimmt sie `skip_validation: true` ungeprüft. Fürs Dashboard reicht ein Skript mit Feldern — ein Tippen auf
 seine Kachel öffnet das Formular:
 
 ```yaml
@@ -146,12 +147,18 @@ sendung_hinzufuegen:
       name: Beschreibung
       selector:
         text:
+    skip_validation:
+      name: Prüfung überspringen
+      default: false
+      selector:
+        boolean:
   sequence:
     - action: delivery_tracker.add_shipment
       data:
         tracking_number: "{{ tracking_number | trim }}"
         carrier: "{{ carrier }}"
         description: "{{ description | default('', true) }}"
+        skip_validation: "{{ skip_validation | default(false) }}"
     - action: delivery_tracker.refresh
 ```
 
@@ -209,7 +216,7 @@ Lieferung.
 | Action | Zweck |
 |---|---|
 | `delivery_tracker.get_shipments` | Sendungen mit allen Details als Antwort; filterbar nach `status`, `carrier` und `destination` (`unknown` = ohne Zielort), mit `include_events: true` samt Verlauf. Ohne Filter alle aktiven. |
-| `delivery_tracker.add_shipment` | Sendung von Hand anlegen (`tracking_number`, optional `carrier`, `destination`, `description`); eine spätere Mail ergänzt dieselbe Sendung. |
+| `delivery_tracker.add_shipment` | Sendung von Hand anlegen (`tracking_number`, optional `carrier`, `destination`, `description`, `skip_validation`); eine spätere Mail ergänzt dieselbe Sendung. |
 | `delivery_tracker.remove_shipment` | Sendung per `shipment_id` sofort löschen. |
 | `delivery_tracker.mark_delivered` | Sendung per `shipment_id` sofort auf zugestellt setzen. |
 | `delivery_tracker.refresh` | Quellen sofort abrufen, optional nur eine (`source`, Name oder ID). |

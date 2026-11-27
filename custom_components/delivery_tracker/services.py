@@ -48,10 +48,12 @@ from .const import (
     ATTR_INCLUDE_EVENTS,
     ATTR_SENDER,
     ATTR_SHIPMENT_ID,
+    ATTR_SKIP_VALIDATION,
     ATTR_SOURCE,
     ATTR_STATUS,
     ATTR_SUBJECT,
     ATTR_TRACKING_NUMBER,
+    CARRIER_GENERIC,
     DESTINATION_UNKNOWN,
     DESTINATION_UNKNOWN_NAME,
     DOMAIN,
@@ -104,6 +106,7 @@ ADD_SHIPMENT_SCHEMA = vol.Schema(
         vol.Optional(ATTR_CARRIER): cv.string,
         vol.Optional(ATTR_DESTINATION): cv.string,
         vol.Optional(ATTR_DESCRIPTION): cv.string,
+        vol.Optional(ATTR_SKIP_VALIDATION, default=False): cv.boolean,
     }
 )
 
@@ -340,7 +343,15 @@ def _add_shipment(hass: HomeAssistant, data: dict[str, Any]) -> Shipment:
     runtime = entry.runtime_data
     raw_number: str = data[ATTR_TRACKING_NUMBER]
     number = normalize_tracking_number(raw_number)
-    plugin = _plugin_for_number(runtime.registry, number, raw_number, data.get(ATTR_CARRIER))
+    if not number:
+        raise _error(ERROR_UNRECOGNIZED_TRACKING_NUMBER, tracking_number=raw_number)
+    plugin = _plugin_for_number(
+        runtime.registry,
+        number,
+        raw_number,
+        data.get(ATTR_CARRIER),
+        skip_validation=data.get(ATTR_SKIP_VALIDATION, False),
+    )
     carrier = plugin.carrier_for_number(number)
 
     override: str | None = None
@@ -367,7 +378,12 @@ def _add_shipment(hass: HomeAssistant, data: dict[str, Any]) -> Shipment:
 
 
 def _plugin_for_number(
-    registry: CarrierRegistry, number: str, raw: str, carrier: str | None
+    registry: CarrierRegistry,
+    number: str,
+    raw: str,
+    carrier: str | None,
+    *,
+    skip_validation: bool = False,
 ) -> CarrierPlugin:
     """Das Plugin, dessen Format die Nummer traegt — dieselben Regeln wie bei Mails.
 
@@ -375,6 +391,11 @@ def _plugin_for_number(
     Pruefziffer entscheidet, sonst darf nur ein Format passen. Raten waere hier
     schlimmer als nachfragen — eine falsch zugeordnete Sendung findet ihre
     Mails nie.
+
+    `skip_validation` ist der Ausweg fuer echte Nummern, die Format oder
+    Pruefziffer nicht bestehen: Der angegebene Zusteller wird ungeprueft
+    uebernommen, ohne Angabe wird eine unbekannte Nummer `generic`. Mehrdeutig
+    bleibt mehrdeutig — dort hilft nur die Angabe des Zustellers.
     """
     if carrier:
         plugin = registry.get(carrier.strip().lower())
@@ -382,13 +403,17 @@ def _plugin_for_number(
             raise _error(
                 ERROR_UNKNOWN_CARRIER, carrier=carrier, carriers=", ".join(registry.carrier_ids)
             )
-        result = plugin.check_tracking_number(number) if number else None
+        if skip_validation:
+            return plugin
+        result = plugin.check_tracking_number(number)
         if result is None or result is ChecksumResult.INVALID:
             raise _error(ERROR_INVALID_TRACKING_NUMBER, tracking_number=raw, carrier=plugin.name)
         return plugin
 
-    found = registry.identify(number) if number else []
+    found = registry.identify(number)
     if not found:
+        if skip_validation and (generic := registry.get(CARRIER_GENERIC)) is not None:
+            return generic
         raise _error(ERROR_UNRECOGNIZED_TRACKING_NUMBER, tracking_number=raw)
     valid = [plugin for plugin, result in found if result is ChecksumResult.VALID]
     if valid:

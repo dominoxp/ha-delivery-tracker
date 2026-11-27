@@ -441,6 +441,48 @@ async def test_add_shipment_mit_angegebenem_zusteller(hass: HomeAssistant) -> No
     assert await shipment_ids(hass) == ["hermes_01234567890123"]
 
 
+@pytest.mark.parametrize(
+    ("data", "expected"),
+    [
+        # Falsche Pruefziffer, Zusteller angegeben: wird ungeprueft uebernommen.
+        (
+            {"tracking_number": "00340434161094042558", "carrier": "dhl"},
+            "dhl_00340434161094042558",
+        ),
+        ({"tracking_number": DHL_NUMBER, "carrier": "ups"}, f"ups_{DHL_NUMBER}"),
+        # Ohne Zusteller wird eine unbekannte Nummer generic.
+        ({"tracking_number": "00340434161094042558"}, "generic_00340434161094042558"),
+    ],
+)
+async def test_add_shipment_ohne_pruefung(
+    hass: HomeAssistant, data: dict[str, Any], expected: str
+) -> None:
+    """`skip_validation` nimmt Nummern an, die Format oder Pruefziffer nicht bestehen."""
+    await setup_entry(hass, make_entry())
+
+    await call(hass, "add_shipment", {**data, "skip_validation": True})
+    assert await shipment_ids(hass) == [expected]
+
+
+@pytest.mark.parametrize(
+    ("data", "error"),
+    [
+        ({"tracking_number": DHL_NUMBER, "carrier": "post_mars"}, "unknown_carrier"),
+        ({"tracking_number": "01234567890123"}, "ambiguous_tracking_number"),
+        ({"tracking_number": "- -"}, "unrecognized_tracking_number"),
+    ],
+)
+async def test_add_shipment_ohne_pruefung_lehnt_ab(
+    hass: HomeAssistant, data: dict[str, Any], error: str
+) -> None:
+    """Auch ohne Pruefung: Zusteller muss bekannt, Nummer eindeutig und nicht leer sein."""
+    await setup_entry(hass, make_entry())
+
+    with pytest.raises(ServiceValidationError) as err:
+        await call(hass, "add_shipment", {**data, "skip_validation": True})
+    assert err.value.translation_key == error
+
+
 async def test_spaetere_mail_ergaenzt_dieselbe_sendung(
     hass: HomeAssistant,
     api_sources: list[FakeApiSource],

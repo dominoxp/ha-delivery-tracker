@@ -570,6 +570,10 @@
         "description": {
           "name": "Beschreibung",
           "description": "Freier Anzeigetext, etwa der Inhalt."
+        },
+        "skip_validation": {
+          "name": "Prüfung überspringen",
+          "description": "Nummer ohne Format- und Prüfzifferncheck übernehmen, etwa wenn eine echte Nummer abgelehnt wird. Den Zusteller dann möglichst angeben; ohne ihn wird eine unbekannte Nummer als „generic“ angelegt."
         }
       }
     },

@@ -570,6 +570,10 @@
         "description": {
           "name": "Description",
           "description": "Free display text, e.g. the contents."
+        },
+        "skip_validation": {
+          "name": "Skip validation",
+          "description": "Accept the number without format and check digit validation, e.g. when a real number is rejected. Preferably set the carrier as well; without it, an unknown number is added as “generic”."
         }
       }
     },

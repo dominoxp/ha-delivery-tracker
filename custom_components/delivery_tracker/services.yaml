@@ -62,6 +62,10 @@ add_shipment:
       example: Neue Kaffeemaschine
       selector:
         text:
+    skip_validation:
+      default: false
+      selector:
+        boolean:
 
 remove_shipment:
   fields:
